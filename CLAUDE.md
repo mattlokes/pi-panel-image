@@ -19,6 +19,12 @@ are in `~/.claude/plans/pi-panel-roadmap.md` (this repo is plan 4).
     the first boot after an update, if the image's `SOURCE_DATE_EPOCH` is newer.
   - `ig metadata --lint layer/<x>.yaml` checks a layer (needs pyyaml,
     python-debian, jsonschema).
+  - its A/B by-slot links only cover mmcblk0 and nvme0n1. USB boot is our
+    addition (`pi-panel-usbboot`, see README "Boot media"). When bumping
+    rpi-image-gen, check whether `rpi-bootdev-tag` handles boot-mode 4 now;
+    if it does, delete ours.
+  - a layer's `<layer>.d/device/dracut.modules.d/` is swept into the root by
+    the builtin `customize60-dracut`, which runs after every layer's hooks.
 - The layout contract of pi-panel-core (CLAUDE.md there) applies: everything
   is built in place under `/opt/pi-panel` in the target root.
 - Push to `origin` (Forgejo) only when asked.

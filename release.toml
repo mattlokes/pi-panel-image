@@ -2,7 +2,7 @@
 # scripts/build.sh reads this. OS versions are CalVer (YYYY.MM.N, with an
 # optional -dev.N suffix); the components keep their own SemVer tags.
 
-version = "2026.11.0"
+version = "2026.11.1"
 
 [rpi-image-gen]
 url = "https://github.com/raspberrypi/rpi-image-gen.git"

@@ -1,0 +1,8 @@
+# pi-panel-usbboot: rpi-image-gen's by-slot links for a USB (sd*) boot disk.
+# Upstream's 99-rpi-00-bootdev and 99-rpi-01-abslot rules only match mmcblk0
+# and nvme0n1. This runs between them and 99-rpi-05-image, which links
+# bootconfig and persistent once RPI_ONBOOTDEV is set. See usb-bootdev.
+SUBSYSTEM=="block", KERNEL=="sd*[0-9]", ENV{DEVTYPE}=="partition", ACTION=="add|change", \
+  IMPORT{program}="/usr/libexec/pi-panel/usb-bootdev $env{DEVNAME}"
+SUBSYSTEM=="block", KERNEL=="sd*[0-9]", ENV{PIPANEL_SLOT}=="?*", ACTION=="add|change", \
+  SYMLINK+="$env{PIPANEL_SLOT}"

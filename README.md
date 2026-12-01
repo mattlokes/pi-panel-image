@@ -24,6 +24,26 @@ re-flash: back up `/persistent/pi-panel/config` (`pi-panel-ctl config
 export`), flash, and restore it through the provisioning folder. The build
 warns when a slot is above 70% full and fails above 85%.
 
+### Boot media
+
+The image boots from an SD card, NVMe or a USB drive. The bootloader reads
+`autoboot.txt` from any of them, so A/B slot selection and tryboot work the
+same on all three.
+
+Linux finds the slots through the `/dev/disk/by-slot/*` links. rpi-image-gen
+creates them only for SD/eMMC (`mmcblk0`) and NVMe (`nvme0n1`). For USB
+(`sd*`), the `pi-panel` layer adds its own: a helper
+(`/usr/libexec/pi-panel/usb-bootdev`), a rule (`99-rpi-03-pi-panel-usbboot.rules`)
+and the dracut module `pi-panel-usbboot`. `scripts/test-usb-bootdev.sh` tests
+the helper.
+
+The boot disk is the USB disk whose booted partition is `boot_a` or `boot_b`
+and which has a `bootconfig` partition. **Keep only one pi-panel drive
+attached**: with two, the kernel log warns and the links are ambiguous.
+
+These files only add to rpi-image-gen's own rules and don't replace them. Once
+rpi-image-gen supports USB itself, delete them.
+
 ## Building
 
 On starscream (Pi 4, trixie, arm64), as `matt` for manual builds:
@@ -63,7 +83,7 @@ them from Forgejo.
 - `layer/pi-panel.yaml`: runtime packages (the core's PACKAGES.md plus every
   app's `[system]`), the `pi-panel` service user (UID/GID 900, also in
   `sysusers.d`), pi-panel-core's `deploy/install.sh`, `/etc/pi-panel-release`,
-  the journal cap and first boot.
+  the journal cap, first boot and USB boot (see Boot media).
 
 ## First boot and provisioning
 

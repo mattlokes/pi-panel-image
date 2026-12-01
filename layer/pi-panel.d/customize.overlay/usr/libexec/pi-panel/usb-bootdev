@@ -1,0 +1,137 @@
+#!/bin/sh
+# shellcheck shell=sh
+#
+# pi-panel-usbboot: tag the partitions of the USB disk the Pi booted from,
+# for udev IMPORT{program} (99-rpi-03-pi-panel-usbboot.rules).
+#
+#   usb-bootdev /dev/sdXN
+#
+# rpi-image-gen's A/B slot scheme (rpi-storage-binder + rpi-ab-slot-mapper)
+# only knows SD/eMMC (mmcblk0) and NVMe (nvme0n1). On a USB boot nothing is
+# tagged, /dev/disk/by-slot/* never appears and the initramfs times out. This
+# fills that gap for sd* disks, alongside the upstream rules (not instead of
+# them), with the same results:
+#
+#   RPI_ONBOOTDEV=1                    every partition of the boot disk; the
+#                                      image-rota rules then link bootconfig
+#                                      and persistent
+#   PIPANEL_SLOT=disk/by-slot/<slot>   active|other / boot|system
+#
+# The boot disk is the sd* disk whose partition number <partition> (from the
+# bootloader's device tree) is named boot_a or boot_b and which also has a
+# bootconfig partition: the stick that was booted, not other USB disks. Names
+# come from sysfs (PARTNAME), not blkid, so there's no probing.
+#
+# Runs in the initramfs: POSIX sh and od only (od is installed by upstream's
+# rpi-bootdev dracut module). PIPANEL_USBBOOT_ROOT prefixes /proc and /sys,
+# for scripts/test-usb-bootdev.sh.
+#
+# Drop this (and the rule and dracut module) once rpi-image-gen handles USB.
+
+set -u
+
+ROOT=${PIPANEL_USBBOOT_ROOT-}
+DT=$ROOT/proc/device-tree/chosen/bootloader
+BLOCK=$ROOT/sys/class/block
+
+log() {
+   if [ -w /dev/kmsg ]; then
+      echo "pi-panel-usbboot: $*" > /dev/kmsg 2>/dev/null || :
+   fi
+   echo "pi-panel-usbboot: $*" >&2
+}
+
+read_dt_u32() {
+   # shellcheck disable=SC2046
+   # shellcheck disable=SC2312
+   set -- $(od -An -tu1 -N4 "$1" 2>/dev/null)
+   [ $# -eq 4 ] || return 1
+   echo $(( $1*16777216 + $2*65536 + $3*256 + $4 ))
+}
+
+# PARTNAME of the partition whose sysfs dir is $1
+partname() {
+   [ -r "$1/uevent" ] || return 1
+   while IFS='=' read -r k v; do
+      if [ "$k" = PARTNAME ]; then
+         echo "$v"
+         return 0
+      fi
+   done < "$1/uevent"
+   return 1
+}
+
+# Prints the boot partition's name if disk $1 looks like the one booted from.
+boot_label() {
+   _disk=$1
+   _bl=$(partname "$BLOCK/$_disk/$_disk$BOOT_PARTN") || return 1
+   case $_bl in
+      boot_a|boot_b) ;;
+      *) return 1 ;;
+   esac
+   for _p in "$BLOCK/$_disk/$_disk"[0-9]*; do
+      if [ "$(partname "$_p")" = bootconfig ]; then
+         echo "$_bl"
+         return 0
+      fi
+   done
+   return 1
+}
+
+DEVNAME=${1:-}
+[ -n "$DEVNAME" ] || { log "usage: usb-bootdev /dev/sdXN"; exit 2; }
+part=${DEVNAME#/dev/}
+case $part in
+   sd*[0-9]) ;;
+   *) exit 1 ;;
+esac
+disk=${part%%[0-9]*}
+[ -d "$BLOCK/$disk/$part" ] || exit 1
+name=$(partname "$BLOCK/$disk/$part") || exit 1
+
+BOOT_MODE=$(read_dt_u32 "$DT/boot-mode") || exit 1
+BOOT_PARTN=$(read_dt_u32 "$DT/partition") || exit 1
+
+case $BOOT_MODE in
+   4|5) ;;   # USB-MSD, BCM-USB-MSD (BOOT_ORDER encoding)
+   *)
+      # Say so if this looks like our boot partition, in case a USB boot
+      # reports a mode we don't expect; stay quiet for everything else.
+      case $name in
+         boot_a|boot_b) log "$DEVNAME ($name): boot-mode $BOOT_MODE is not USB, not tagging" ;;
+      esac
+      exit 1
+      ;;
+esac
+
+BOOT_LABEL=$(boot_label "$disk") || exit 1
+
+# More than one candidate disk means the by-slot links are ambiguous.
+if [ "$name" = "$BOOT_LABEL" ]; then
+   for d in "$BLOCK"/sd*; do
+      d=${d##*/}
+      case $d in *[0-9]) continue ;; esac
+      [ "$d" = "$disk" ] && continue
+      if boot_label "$d" >/dev/null; then
+         log "WARNING: $d also looks like a pi-panel boot disk; keep only one attached"
+      fi
+   done
+fi
+
+# Active and other slot, as rpi-slot-label does it
+suffix=${BOOT_LABEL#boot}                  # _a / _b
+case $suffix in
+   *a) alt=${suffix%a}b ;;
+   *)  alt=${suffix%b}a ;;
+esac
+case $name in
+   "boot$suffix")   slot=active/boot ;;
+   "system$suffix") slot=active/system ;;
+   "boot$alt")      slot=other/boot ;;
+   "system$alt")    slot=other/system ;;
+   *)               slot= ;;
+esac
+
+echo "RPI_ONBOOTDEV=1"
+[ -z "$slot" ] || echo "PIPANEL_SLOT=disk/by-slot/$slot"
+exit 0
