@@ -1,0 +1,71 @@
+# Build the image on starscream (Pi 4, host executor, label arm64), on demand:
+# Actions -> image -> Run workflow, on any branch or main. It builds that
+# ref's release.toml version into /srv/build/rig-out/ci/, which
+# netboot-img-http serves at http://192.168.4.252:8765/ci/.
+#
+# Manual only: a build takes about 40 minutes, and the runner has capacity 1,
+# so a push-triggered build would hold up the app repos' CI. Tag builds and
+# releases are plan 5. runner/RUNNER.md ("Image builds in CI") has the runner
+# setup this needs (linger for forgejo-runner, /srv/build/rig-ci and rig-out/ci).
+name: image
+
+on:
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: arm64
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SERVER: ${{ github.server_url }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      REF: ${{ github.ref }}
+      WORK: /srv/build/rig-ci
+      OUT: /srv/build/rig-out/ci
+      URL: http://192.168.4.252:8765/ci
+    steps:
+      - name: checkout
+        run: |
+          set -euo pipefail
+          auth="Authorization: Basic $(printf 'ci:%s' "$TOKEN" | base64 -w0)"
+          rm -rf ws && mkdir ws
+          git init -q ws/pi-panel-image
+          cd ws/pi-panel-image
+          git -c http.extraHeader="$auth" fetch -q --depth=1 "$SERVER/$REPO.git" "$SHA" \
+            || git -c http.extraHeader="$auth" fetch -q --depth=1 "$SERVER/$REPO.git" "$REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%h %s'
+          [ "$(git rev-parse HEAD)" = "$SHA" ] || echo "::warning::checked out $(git rev-parse --short HEAD), not ${SHA:0:7}"
+
+      - name: usb-bootdev test
+        working-directory: ws/pi-panel-image
+        run: scripts/test-usb-bootdev.sh
+
+      # As in the manual builds: a systemd --user unit, so rpi-image-gen's
+      # rootless podman has forgejo-runner's user manager (linger) and
+      # /run/user/<uid>. Cancelling the job does not stop the unit:
+      #   sudo -u forgejo-runner XDG_RUNTIME_DIR=/run/user/995 systemctl --user stop 'pi-panel-image-ci-*'
+      - name: build
+        working-directory: ws/pi-panel-image
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          [ -d "$XDG_RUNTIME_DIR" ] || { echo "::error::no $XDG_RUNTIME_DIR: is linger on for $(id -un)?"; exit 1; }
+          systemd-run --user --wait --pipe --collect --quiet \
+            --unit="pi-panel-image-ci-$GITHUB_RUN_NUMBER" \
+            -p WorkingDirectory="$PWD" \
+            scripts/build.sh --work "$WORK" --out "$OUT"
+
+      - name: summary
+        working-directory: ws/pi-panel-image
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("release.toml", "rb"))["version"])')
+          name=pi-panel-$version-rpi5
+          cat "$OUT/$name.SHA256SUMS"
+          echo "image: $URL/$name.img.xz"

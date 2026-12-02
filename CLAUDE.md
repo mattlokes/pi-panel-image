@@ -4,7 +4,9 @@ Builds the pi-panel OS image with rpi-image-gen (see README.md). The plans
 are in `~/.claude/plans/pi-panel-roadmap.md` (this repo is plan 4).
 
 - Builds run on **starscream** (Pi 4, 1.8 GiB RAM, trixie): manual builds as
-  `matt` with work in `/srv/build/rig-work` and output in `/srv/build/rig-out`.
+  `matt` with work in `/srv/build/rig-work` and output in `/srv/build/rig-out`;
+  CI builds (`image` workflow, run by hand on any ref) as `forgejo-runner` in
+  `/srv/build/rig-ci`, output in `/srv/build/rig-out/ci`.
   Never put build output on its 8 GB iSCSI root. `runner/` holds the runner's
   notes and the `tftp-kernel` tool that boots it.
 - rpi-image-gen basics that matter here:

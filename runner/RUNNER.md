@@ -100,6 +100,22 @@ python3-webcolors python3-wheel python3.13-dev slirp4netns uidmap
 uuid-runtime 
 ```
 
+## Image builds in CI (2026-12-02)
+
+`.forgejo/workflows/image.yml` runs `scripts/build.sh` as `forgejo-runner`,
+started by hand only (`workflow_dispatch`). One-time setup:
+- `sudo loginctl enable-linger forgejo-runner`: the build runs as a
+  `systemd-run --user` unit, as in matt's manual builds, so rpi-image-gen's
+  rootless podman has a user manager and `/run/user/995`. The subuid/subgid
+  `200000:65536` was already there.
+- `sudo install -d -o forgejo-runner -g forgejo-runner -m 0755 /srv/build/rig-ci /srv/build/rig-out/ci`
+  - `rig-ci` is the work dir, separate from matt's `rig-work`: each user's
+    build tree holds files owned by its own subuids, which the other user
+    can't remove.
+  - `rig-out/ci` is served by matt's netboot-img-http as `/ci/`.
+- Cancelling a job doesn't stop the build unit:
+  `sudo -u forgejo-runner XDG_RUNTIME_DIR=/run/user/995 systemctl --user stop 'pi-panel-image-ci-*'`
+
 ## Rules
 
 - **Kernel holds:** don't touch them. The published TFTP kernels stay on `apt-mark hold`, and Step 2 changed no `linux-*` or `rpi-eeprom` package. See the memory note and `tftp-kernel`.
