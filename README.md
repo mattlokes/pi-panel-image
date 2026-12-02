@@ -59,6 +59,12 @@ It writes to `/srv/build/rig-out`:
 - `….release`: `/etc/pi-panel-release` of the image
 - `….SHA256SUMS`
 
+**In CI:** Forgejo → pi-panel-image → Actions → `image` → Run workflow, on
+any branch or main (`.forgejo/workflows/image.yml`; manual only). It runs
+`scripts/build.sh` as `forgejo-runner` on starscream, with work in
+`/srv/build/rig-ci`. The outputs land in `/srv/build/rig-out/ci/`, which
+netboot-img-http serves as `http://192.168.4.252:8765/ci/`.
+
 ### Measured (2026.11.0, 2026-11-17, starscream)
 
 | | |
@@ -83,7 +89,12 @@ them from Forgejo.
 - `layer/pi-panel.yaml`: runtime packages (the core's PACKAGES.md plus every
   app's `[system]`), the `pi-panel` service user (UID/GID 900, also in
   `sysusers.d`), pi-panel-core's `deploy/install.sh`, `/etc/pi-panel-release`,
-  the journal cap, first boot and USB boot (see Boot media).
+  the journal cap, first boot and USB boot (see Boot media). It also adds
+  `iproute2` (the welcome screen lists addresses with `ip`; minbase lacks it)
+  and `ClientIdentifier=mac` drop-ins for rpi-image-gen's `01-eth0.network`
+  and `02-wlan0.network`. networkd's default DUID comes from the machine-id,
+  which is new on every flash, so the panel's DHCP address would change; the
+  MAC keeps it, as on Raspberry Pi OS.
 
 ## First boot and provisioning
 
@@ -98,14 +109,23 @@ pi-panel/
   compositor.env        # optional
   apps/<name>/…         # app config
   authorized_keys       # for the login user (pi)
-  password-hash         # e.g. `openssl passwd -6`; without it the login has no password
+  password-hash         # e.g. `openssl passwd -6`; replaces the default password
   hostname
   wifi/<SSID>.psk       # iwd profiles: [Security] Passphrase=…
 ```
 
 The login user is `pi` (`device.user1` in `config/pi-panel.yaml`), with
-sudo by password. Without `authorized_keys` or `password-hash` it can't log
-in, and without `password-hash` it has no sudo. Raspberry Pi Imager's
+sudo by password.
+
+- **Default password:** on a fresh flash it is **`PiPanel1!`**
+  (`device.user1pass`). It is public, so the image ships it expired: the
+  first login, over SSH or on the console, must set a new one. The new
+  password persists on `/persistent` across reboots and updates.
+- **`password-hash`** replaces the default password, and isn't expired.
+- **`authorized_keys`** on its own lets the key log in. The first such login
+  still asks for the default password once, to replace it.
+
+Raspberry Pi Imager's
 OS customisation writes cloud-init/firstrun files that this minbase image
 does not run, so the folder is the way to provision.
 
