@@ -37,6 +37,11 @@ mmdebstrap:
     - libdrm-dev
     - meson
     - ninja-build
+    - rustc                    # the compositor's effects engine (Rust, offline)
+    - cargo
+    - librust-tiny-skia-dev    # its crates, from Debian's registry
+    - librust-resvg-dev
+    - librust-serde-json-dev
     - pkg-config
     - gcc
     - libc6-dev

@@ -9,7 +9,10 @@ root=$1
 chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin DEBIAN_FRONTEND=noninteractive \
     apt-get purge -y --auto-remove \
         libwlroots-0.19-dev libwayland-dev libwayland-bin wayland-protocols \
-        libxkbcommon-dev libpixman-1-dev libdrm-dev meson ninja-build gcc libc6-dev
-# The compositor runs from build/; the object files are not needed.
-find "$root/opt/pi-panel/pi-panel-core/pi-panel-core-compositor/build" \
-    -name '*.p' -type d -prune -exec rm -rf {} +
+        libxkbcommon-dev libpixman-1-dev libdrm-dev meson ninja-build gcc libc6-dev \
+        rustc cargo librust-tiny-skia-dev librust-resvg-dev librust-serde-json-dev
+# The compositor runs from build/; the object files are not needed, nor is
+# cargo's output for the effects engine (it is linked in statically).
+build=$root/opt/pi-panel/pi-panel-core/pi-panel-core-compositor/build
+find "$build" -name '*.p' -type d -prune -exec rm -rf {} +
+rm -rf "$build/effects-target" "$root/root/.cargo"

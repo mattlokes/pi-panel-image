@@ -33,3 +33,7 @@ EOCHROOT
 install -m 0644 "$src/pi-panel-release" "$root/etc/pi-panel-release"
 
 systemctl --root="$root" enable pi-panel-firstboot.service
+
+# The default password (config/pi-panel.yaml, user1pass) is public: expire it,
+# so the first login (console or SSH) has to replace it.
+chroot "$root" chage -d 0 "$login"

@@ -29,6 +29,12 @@ libpixman-1-dev
 libdrm-dev
 meson
 ninja-build
+rustc                        # 1.85.1, the effects engine (added 2026-12-10)
+cargo
+librust-tiny-skia-dev        # its crates: built offline from /usr/share/cargo/registry
+librust-resvg-dev
+librust-serde-json-dev
+linux-perf                   # profiling the compositor (2026-12-10; not needed by CI)
 
 # Typelibs, so CI can import every app module (gi.require_version / from gi.repository)
 python3-gi                   # now-playing (venv with --system-site-packages), webrtc-client (system python)
